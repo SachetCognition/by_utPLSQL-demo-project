@@ -1,6 +1,9 @@
 -- Simple Tables: Basic columns with primary key
 -- These tables demonstrate basic table structures with minimal constraints
 
+-- Disable substitution variable prompting
+SET DEFINE OFF
+
 -- Simple table 1: Categories
 CREATE TABLE categories (
     category_id NUMBER PRIMARY KEY,

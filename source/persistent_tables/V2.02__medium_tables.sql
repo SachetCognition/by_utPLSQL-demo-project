@@ -1,6 +1,9 @@
 -- Medium Complexity Tables: Tables with foreign keys, indexes, and constraints
 -- These tables demonstrate relationships and data integrity constraints
 
+-- Disable substitution variable prompting
+SET DEFINE OFF
+
 -- Sequences for auto-incrementing IDs
 CREATE SEQUENCE customer_seq START WITH 1000 INCREMENT BY 1;
 CREATE SEQUENCE product_seq START WITH 5000 INCREMENT BY 1;
@@ -63,13 +66,12 @@ CREATE TABLE orders (
 );
 
 -- Create indexes for better query performance
-CREATE INDEX idx_customers_email ON customers(email);
+-- Note: idx_customers_email and idx_products_code are not needed as UNIQUE constraints create indexes
 CREATE INDEX idx_customers_status ON customers(status_code);
 CREATE INDEX idx_customers_name ON customers(last_name, first_name);
 
 CREATE INDEX idx_products_category ON products(category_id);
 CREATE INDEX idx_products_status ON products(status_code);
-CREATE INDEX idx_products_code ON products(product_code);
 
 CREATE INDEX idx_orders_customer ON orders(customer_id);
 CREATE INDEX idx_orders_status ON orders(status_code);

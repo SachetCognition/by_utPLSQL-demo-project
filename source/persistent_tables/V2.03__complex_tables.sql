@@ -1,6 +1,9 @@
 -- Complex Tables: Tables with triggers, sequences, and multiple relationships
 -- These tables demonstrate advanced database features including audit trails and business logic
 
+-- Disable substitution variable prompting
+SET DEFINE OFF
+
 -- Sequences for complex tables
 CREATE SEQUENCE order_item_seq START WITH 100000 INCREMENT BY 1;
 CREATE SEQUENCE audit_log_seq START WITH 1 INCREMENT BY 1;
@@ -66,28 +69,46 @@ CREATE INDEX idx_invtxn_product ON inventory_transactions(product_id);
 CREATE INDEX idx_invtxn_date ON inventory_transactions(transaction_date);
 CREATE INDEX idx_invtxn_type ON inventory_transactions(transaction_type);
 
--- Trigger to update order total when order items change
+-- Compound trigger to update order total when order items change
+-- Using compound trigger to avoid mutating table error (ORA-04091)
 CREATE OR REPLACE TRIGGER trg_update_order_total
-AFTER INSERT OR UPDATE OR DELETE ON order_items
-FOR EACH ROW
-DECLARE
-    v_order_id NUMBER;
-BEGIN
-    IF DELETING THEN
-        v_order_id := :OLD.order_id;
-    ELSE
-        v_order_id := :NEW.order_id;
-    END IF;
+FOR INSERT OR UPDATE OR DELETE ON order_items
+COMPOUND TRIGGER
+    -- Collection to store affected order IDs
+    TYPE t_order_ids IS TABLE OF NUMBER INDEX BY PLS_INTEGER;
+    g_order_ids t_order_ids;
+    g_index PLS_INTEGER := 0;
     
-    UPDATE orders o
-    SET total_amount = (
-        SELECT NVL(SUM(quantity * unit_price * (1 - discount_percent/100)), 0)
-        FROM order_items oi
-        WHERE oi.order_id = o.order_id
-    ),
-    updated_date = SYSDATE
-    WHERE order_id = v_order_id;
-END;
+    AFTER EACH ROW IS
+    BEGIN
+        g_index := g_index + 1;
+        IF DELETING THEN
+            g_order_ids(g_index) := :OLD.order_id;
+        ELSE
+            g_order_ids(g_index) := :NEW.order_id;
+        END IF;
+    END AFTER EACH ROW;
+    
+    AFTER STATEMENT IS
+        v_order_id NUMBER;
+    BEGIN
+        -- Process all affected orders
+        FOR i IN 1..g_index LOOP
+            v_order_id := g_order_ids(i);
+            UPDATE orders o
+            SET total_amount = (
+                SELECT NVL(SUM(quantity * unit_price * (1 - discount_percent/100)), 0)
+                FROM order_items oi
+                WHERE oi.order_id = o.order_id
+            ),
+            updated_date = SYSDATE
+            WHERE order_id = v_order_id;
+        END LOOP;
+        -- Reset for next statement
+        g_order_ids.DELETE;
+        g_index := 0;
+    END AFTER STATEMENT;
+END trg_update_order_total;
 /
 
 -- Trigger to update product inventory when order items are added
